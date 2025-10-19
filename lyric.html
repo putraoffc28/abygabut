@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gabut part .1</title>
+  <style>
+    /* ==== Reset & base ==== */
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body,#app{height:100%}
+    body{
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+      background: radial-gradient(1200px 600px at 10% 20%, #f6f9f7 0%, rgba(246,249,247,0) 30%), linear-gradient(180deg,#f3f8f6 0%, #f9f5fb 100%);
+      color:#2b2f31;
+      overflow:hidden;
+    }
+
+    /* ==== Layout ==== */
+    #app{display:grid;grid-template-columns:1fr 520px;gap:40px;padding:48px;align-items:center}
+    .left{padding:48px}
+    .right{padding:48px}
+
+    /* ==== Canvas (particles) ==== */
+    canvas#bg{position:fixed;left:0;top:0;pointer-events:none;width:100vw;height:100vh;z-index:0}
+
+    /* ==== Card ==== */
+    .card{
+      position:relative;z-index:2;background:rgba(255,255,255,0.7);backdrop-filter:blur(6px);
+      border-radius:18px;padding:28px;box-shadow:0 10px 30px rgba(20,24,30,0.06);
+    }
+
+    .brand{font-weight:700;font-size:14px;color:#6d8b7d;letter-spacing:1px}
+    h1{font-size:48px;line-height:1.02;margin-top:18px;color:#26302f}
+    p.lead{margin-top:10px;color:#475553;opacity:.95}
+
+    /* typing area */
+    .intro{
+      margin-top:28px;font-size:24px;line-height:1.4;min-height:120px;white-space:pre-wrap
+    }
+    .meta{margin-top:20px;display:flex;gap:12px;align-items:center}
+    .btn{
+      display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;border:none;cursor:pointer;font-weight:600
+    }
+    .btn-play{background:linear-gradient(90deg,#dff3ec,#f3f7f9);color:#2b3b34}
+    .btn-ghost{background:transparent;border:1px solid rgba(60,80,70,0.08);color:#51605a}
+
+    /* right panel: player */
+    .player{display:flex;flex-direction:column;gap:18px}
+    .cover{height:220px;border-radius:14px;background:linear-gradient(180deg,#eaf6f0,#fbf6ff);display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -6px 18px rgba(200,220,210,0.2)}
+    .cover .logo{font-size:36px;color:#6c8b7d;font-weight:700}
+
+    .lyrics{
+      height:180px;overflow:hidden;border-radius:12px;padding:12px;background:rgba(255,255,255,0.6);backdrop-filter:blur(4px);font-size:18px;line-height:1.6
+    }
+
+    .lyric-line{opacity:.35;transform:translateY(0);transition:all .3s ease}
+    .lyric-line.active{opacity:1;font-weight:700;transform:scale(1.02)}
+
+    .timeline{display:flex;gap:12px;align-items:center}
+    input[type=range]{width:100%}
+
+    .footer{font-size:13px;color:#60706a;opacity:.9}
+
+    /* responsive */
+    @media (max-width:1100px){
+      #app{grid-template-columns:1fr;padding:28px}
+      .right{order:2}
+      .left{order:1}
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bg"></canvas>
+
+  <div id="app">
+    <div class="left">
+      <div class="card">
+        <div class="brand">Card Gabut<div>
+        <h1>Halo — Saya Aby Putra</h1>
+        <p class="lead">Sebuah karya imajiasi: cerita, dan playlist, yang mendalami perasaan.</p>
+
+        <div class="intro" id="intro"> </div>
+
+        <div class="meta">
+          <button id="btnPlay" class="btn btn-play">▶️ Putar</button>
+          <button id="btnPause" class="btn btn-ghost">⏸️ Jeda</button>
+          <div style="flex:1"></div>
+          <div class="footer">Space: Play/Pause &nbsp; • &nbsp; Klik lirik untuk lompat</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="card player">
+        <div class="cover">
+          <div class="logo">🌿 Spotify</div>
+        </div>
+
+        <div>
+          <audio id="audio" preload="auto">
+            <!-- Gunakan path file mp3 yang diupload: -->
+            <source src="mp (mp3cut.net).mp3" type="audio/mpeg">
+            Your browser does not support the audio element.
+          </audio>
+        </div>
+
+        <div class="timeline">
+          <input id="seek" type="range" min="0" max="100" value="0">
+          <div id="time" style="width:110px;text-align:right;font-size:13px;color:#6b7b73">0:00 / 0:00</div>
+        </div>
+
+        <div class="lyrics" id="lyricsContainer"></div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====== Data: Intro lines & example lyrics with timestamps (detik) ======
+    const INTRO_LINES = [
+      "pagi tiba saya terbangun\nlalu menatap embun",
+      "dan angin itu membawa embun pagi yang\ndingin",
+      "Makna dari itu semua? \nklik putar "
+    ];
+
+    // Format: [timeInSeconds, "lyric text"]
+    const LYRICS = [
+      [0.2, "Menatap pagi, embun berbicara..."],
+      [9.0, "Angin membawa harum masa lalu"],
+      [13.0, "Langkah-langkah kecil yang tak pernah padam"],
+      [26.0, "Di antara daun dan cahaya, aku berbisik"],
+      [34.0, "Teruslah bermimpi, jangan pernah letih"],
+      [44.0, "How can we go back to being friends when we just shared a bed?"],
+      [52.0, "How can you look at me and pretend I'm someone you've never met?"]
+    ];
+
+    // ====== Elements ======
+    const audio = document.getElementById('audio');
+    const btnPlay = document.getElementById('btnPlay');
+    const btnPause = document.getElementById('btnPause');
+    const introEl = document.getElementById('intro');
+    const lyricsContainer = document.getElementById('lyricsContainer');
+    const seek = document.getElementById('seek');
+    const timeEl = document.getElementById('time');
+
+    // ====== Typewriter intro ======
+    function typewriter(lines, el, opts={}){
+      const speed = opts.speed || 40; // char per second
+      let text = lines.join('\n\n');
+      let i = 0;
+      el.textContent = '';
+      const interval = setInterval(()=>{
+        i++;
+        el.textContent = text.slice(0,i);
+        if(i>=text.length){ clearInterval(interval); }
+      }, 1000/speed);
+    }
+
+    typewriter(INTRO_LINES, introEl, {speed:40});
+
+    // ====== Render lyrics list ======
+    function renderLyrics(){
+      lyricsContainer.innerHTML = '';
+      LYRICS.forEach((item, idx)=>{
+        const div = document.createElement('div');
+        div.className = 'lyric-line';
+        div.dataset.index = idx;
+        div.dataset.time = item[0];
+        div.textContent = item[1];
+        div.style.padding = '6px 0';
+        div.addEventListener('click', ()=>{
+          audio.currentTime = parseFloat(div.dataset.time);
+          audio.play();
+        });
+        lyricsContainer.appendChild(div);
+      });
+    }
+    renderLyrics();
+
+    // ====== Audio controls & sync ======
+    btnPlay.addEventListener('click', ()=>{
+      audio.play();
+    });
+    btnPause.addEventListener('click', ()=>{ audio.pause(); });
+
+    // space toggles play/pause
+    window.addEventListener('keydown', (e)=>{
+      if(e.code === 'Space'){
+        e.preventDefault();
+        if(audio.paused) audio.play(); else audio.pause();
+      }
+    });
+
+    audio.addEventListener('loadedmetadata', ()=>{
+      seek.max = Math.floor(audio.duration);
+      updateTime();
+    });
+
+    audio.addEventListener('timeupdate', ()=>{
+      seek.value = Math.floor(audio.currentTime);
+      updateTime();
+      syncLyrics(audio.currentTime);
+    });
+
+    seek.addEventListener('input', ()=>{
+      audio.currentTime = seek.value;
+      syncLyrics(audio.currentTime);
+    });
+
+    function updateTime(){
+      const cur = formatTime(audio.currentTime);
+      const dur = formatTime(audio.duration || 0);
+      timeEl.textContent = `${cur} / ${dur}`;
+    }
+    function formatTime(s){
+      if(!s || isNaN(s)) return '0:00';
+      const m = Math.floor(s/60); const sec = Math.floor(s%60).toString().padStart(2,'0');
+      return `${m}:${sec}`;
+    }
+
+    // ====== Lyrics sync ======
+    let activeIdx = -1;
+    function syncLyrics(time){
+      let idx = 0;
+      for(let i=0;i<LYRICS.length;i++){
+        if(time >= LYRICS[i][0]) idx = i;
+        else break;
+      }
+      if(idx !== activeIdx){
+        const prev = lyricsContainer.querySelector('.lyric-line.active');
+        if(prev) prev.classList.remove('active');
+        const node = lyricsContainer.querySelector(`.lyric-line[data-index='${idx}']`);
+        if(node){ node.classList.add('active'); node.scrollIntoView({behavior:'smooth',block:'center'}); }
+        activeIdx = idx;
+      }
+    }
+
+    // ====== Background particles (canvas) ======
+    const canvas = document.getElementById('bg');
+    const ctx = canvas.getContext('2d');
+    let W = canvas.width = innerWidth; let H = canvas.height = innerHeight;
+
+    window.addEventListener('resize', ()=>{ W = canvas.width = innerWidth; H = canvas.height = innerHeight; });
+
+    class Petal{
+      constructor(){ this.reset(); }
+      reset(){
+        this.x = Math.random()*W; this.y = Math.random()*-H; this.vx = (Math.random()-0.5)*0.4; this.vy = 0.3+Math.random()*0.9; this.r = 6+Math.random()*18; this.a = Math.random()*Math.PI*2; this.spin = (Math.random()-0.5)*0.02; this.color = `rgba(${220+Math.floor(Math.random()*20)}, ${235+Math.floor(Math.random()*10)}, ${225+Math.floor(Math.random()*20)}, ${0.8})`;
+      }
+      update(){ this.x += this.vx; this.y += this.vy; this.a += this.spin; if(this.y>H+50||this.x<-50||this.x>W+50) this.reset(); }
+      draw(ctx){ ctx.save(); ctx.translate(this.x,this.y); ctx.rotate(Math.sin(this.a)*0.4); ctx.beginPath(); ctx.ellipse(0,0,this.r,this.r*0.65,0,0,Math.PI*2); ctx.fillStyle=this.color; ctx.fill(); ctx.restore(); }
+    }
+
+    const petals = Array.from({length:80}, ()=>new Petal());
+    function anim(){ ctx.clearRect(0,0,W,H);
+      // soft vignette
+      const g = ctx.createLinearGradient(0,0,0,H);
+      g.addColorStop(0,'rgba(255,255,255,0.6)'); g.addColorStop(1,'rgba(250,245,255,0.2)');
+      ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+      for(let p of petals){ p.update(); p.draw(ctx); }
+      requestAnimationFrame(anim);
+    }
+    anim();
+
+    // ====== Polite autoplay note ======
+    // Banyak browser mencegah autoplay audio. Jika lagu tidak otomatis mulai, klik tombol Play.
+
+    // ====== Optional: smooth reveal after intro completes ======
+    setTimeout(()=>{
+      // small flourish
+      document.querySelector('.card').style.transform = 'translateY(0)';
+    },1200);
+
+  </script>
+</body>
+</html>
